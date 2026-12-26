@@ -1,0 +1,75 @@
+import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import pg from "pg";
+import { StorageClient } from "@supabase/storage-js";
+
+export async function database(url, dir) {
+  const db = url ? new pg.Pool({ connectionString: url }) : new PGlite(dir);
+  const sql = await readFile(new URL("./schema.sql", import.meta.url), "utf8");
+  if (url) await db.query(sql);
+  else await db.exec(sql);
+  // Expose one parameterized query interface for local Postgres and pooled Postgres.
+  const bind =
+    (client) =>
+    async (sql, args = []) =>
+      (await client.query(sql, args)).rows;
+  return {
+    query: bind(db),
+    close: () => (url ? db.end() : db.close()),
+    async transaction(fn) {
+      if (!url) return db.transaction((tx) => fn(bind(tx)));
+      const client = await db.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await fn(bind(client));
+        await client.query("COMMIT");
+        return result;
+      } catch (err) {
+        await client.query("ROLLBACK");
+        throw err;
+      } finally {
+        client.release();
+      }
+    },
+  };
+}
+export async function storage(env, dir) {
+  const {
+    SUPABASE_URL: url,
+    SUPABASE_SERVICE_ROLE_KEY: key,
+    SUPABASE_BUCKET: bucket,
+  } = env;
+  if (url || key || bucket) {
+    if (!url || !key || !bucket)
+      throw Error("Incomplete storage configuration");
+    const api = new StorageClient(url + "/storage/v1", {
+      apikey: key,
+      Authorization: "Bearer " + key,
+    });
+    const info = await api.getBucket(bucket);
+    if (info.error || info.data?.public !== false)
+      throw Error("A private storage bucket is required");
+    const remote = api.from(bucket);
+    async function value(promise) {
+      const { error, data } = await promise;
+      if (error) throw error;
+      return data;
+    }
+    return {
+      put: (id, bytes) =>
+        value(
+          remote.upload(id, bytes, { contentType: "application/octet-stream" }),
+        ),
+      get: async (id) =>
+        Buffer.from(await (await value(remote.download(id))).arrayBuffer()),
+      remove: (id) => value(remote.remove([id])),
+    };
+  }
+  await mkdir(dir, { recursive: true });
+  return {
+    put: (id, bytes) => writeFile(join(dir, id), bytes, { flag: "wx" }),
+    get: (id) => readFile(join(dir, id)),
+    remove: (id) => rm(join(dir, id), { force: true }),
+  };
+}
