@@ -1,6 +1,5 @@
 import { FileText, FileImage, FileSpreadsheet, File } from "lucide-react";
-import type { Item } from "./client";
-export function Badge({ item }: { item: Item }) {
+export function Badge({ item }) {
   const ext = item.name.split(".").pop()?.toLowerCase() || "";
   const [Icon, color] = ["csv", "xls", "xlsx"].includes(ext)
     ? [FileSpreadsheet, "green"]

@@ -10,20 +10,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { Dialog, Mode } from "./Drive";
 import { Badge } from "./Badge";
-import {
-  api,
-  date,
-  bytes,
-  download,
-  problem,
-  refresh,
-  type Item,
-  type Workspace,
-} from "./client";
-
-function Preview({ item }: { item: Item }) {
+import { api, date, bytes, download, problem, refresh } from "./client";
+function Preview({ item }) {
   const [url, setUrl] = useState(""),
     [text, setText] = useState("");
   useEffect(() => {
@@ -68,15 +57,6 @@ function Preview({ item }: { item: Item }) {
     )
   ) : null;
 }
-type Props = {
-  dialog: Dialog;
-  data: Workspace;
-  parent: string | null;
-  close: () => void;
-  open: (mode: Mode, ...items: Item[]) => void;
-  setToast: (s: string) => void;
-  run: (fn: () => Promise<unknown>, message: string) => Promise<void>;
-};
 export default function Panel({
   dialog,
   data,
@@ -85,8 +65,8 @@ export default function Panel({
   open,
   setToast,
   run,
-}: Props) {
-  const ref = useRef<HTMLDialogElement>(null);
+}) {
+  const ref = useRef(null);
   const { mode, items } = dialog,
     [i] = items,
     single = items.length === 1;
@@ -99,12 +79,12 @@ export default function Panel({
     setError("");
   }, [mode]);
   const current = data.shares.filter((s) => s.item === i?.id);
-  const go = (mode: Mode) => open(mode, i);
-  const path = (folder: Item): string => {
+  const go = (mode) => open(mode, i);
+  const path = (folder) => {
     const ancestor = data.items.find((j) => j.id === folder.parent);
     return (ancestor ? path(ancestor) + " / " : "") + folder.name;
   };
-  async function submit(form: FormData) {
+  async function submit(form) {
     setBusy(true);
     setError("");
     try {
@@ -154,7 +134,7 @@ export default function Panel({
       }}
     >
       <div className="panel">
-        <div className="flex items-center justify-between">
+        <div className="panel-heading">
           <h2>{mode}</h2>
           <button aria-label="Close" onClick={close}>
             <X />
@@ -274,7 +254,7 @@ export default function Panel({
                   or revocation. Copy it before closing.
                 </p>
                 {link && (
-                  <div className="flex gap-2">
+                  <div className="share-link">
                     <input
                       readOnly
                       aria-label="Download link"
@@ -297,10 +277,7 @@ export default function Panel({
                   </div>
                 )}
                 {current.map((s) => (
-                  <div
-                    className="flex items-center justify-between gap-3"
-                    key={s.id}
-                  >
+                  <div className="share-entry" key={s.id}>
                     <p>
                       {s.email || "Download link"} · {date(s.expires)}
                     </p>

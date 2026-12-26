@@ -1,6 +1,6 @@
 # Mini Drive 2.0
 
-A private file workspace built with React, TypeScript, Express and PostgreSQL. Try the local demo with real files, or create an account to keep your own workspace across restarts.
+A private file workspace built with React, JavaScript, plain CSS, Express and PostgreSQL. Try the local demo with real files, or create an account to keep your own workspace across restarts.
 
 ## Run on Windows, macOS or Linux
 
@@ -11,6 +11,8 @@ npm ci
 npm run demo
 ```
 
+If you switched from the old two-package layout, stop any old dev servers first. Install and run from the root only. Vite resolves React and React DOM from the root even if an older copy still exists in `Frontend/node_modules`.
+
 Open [Mini Drive](http://127.0.0.1:5000) and select **Explore demo workspace**. Each click starts a fresh local account with four folders and ten small downloads. The account has a random password. Create a regular account if you want to sign in again after logging out.
 
 No MongoDB, external database or API keys are required for the local demo. The first start initializes PGlite, an embedded PostgreSQL build. The database lives in `.data/postgres` and private file contents in `.data/uploads`. Keep both directories together. This version starts fresh and does not import, change or delete previous MongoDB data or uploads.
@@ -18,7 +20,7 @@ No MongoDB, external database or API keys are required for the local demo. The f
 | Command | Purpose |
 | --- | --- |
 | `npm test` | Run isolated integration tests with PostgreSQL in memory and temporary file storage |
-| `npm run build` | Type-check the frontend and build static assets |
+| `npm run build` | Build the React frontend and plain CSS with Vite |
 | `npm start` | Serve the API and the last frontend build on port 5000 |
 | `npm run dev` | Start Vite with live updates in a second terminal while the API is running on port 5000 |
 
@@ -31,7 +33,7 @@ No MongoDB, external database or API keys are required for the local demo. The f
 
 ## How it works
 
-- The React interface uses Tailwind, Lucide, Axios and TanStack Query. The same Express server serves the frontend and API. Vite proxies API calls during development.
+- The React components use JavaScript (JSX), Lucide, Axios and TanStack Query. All styles live in [Frontend/style.css](Frontend/style.css). The same Express server serves the frontend and API. Vite proxies API calls during development.
 - The SQL schema is in [Backend/schema.sql](Backend/schema.sql). A folder is an item with a parent, scoped to its owner. The database and file adapters live in [Backend/services.js](Backend/services.js). All API routes are in [Backend/app.js](Backend/app.js).
 - The server assigns a random storage key, keeps the original name as metadata and computes a SHA-256 content digest. Duplicate marking is per account, including items in the bin. Each copy counts toward the quota.
 - Uploads are limited to 50 MiB per file and 500 MiB per account. Concurrent quota checks lock the owner row. Only empty folders can enter the bin. Move children out or permanently remove deleted children first.

@@ -26,17 +26,7 @@ import {
   LogOut,
   CloudUpload,
 } from "lucide-react";
-import {
-  api,
-  bytes,
-  client,
-  date,
-  download,
-  problem,
-  refresh,
-  type Item,
-  type Workspace,
-} from "./client";
+import { api, bytes, client, date, download, problem, refresh } from "./client";
 import { Brand } from "./Brand";
 import Panel from "./Panel";
 import { Badge } from "./Badge";
@@ -48,35 +38,25 @@ const sections = [
   ["Recycle bin", Trash2],
   ["Activity", Activity],
   ["Settings", Settings2],
-] as const;
-type Section = (typeof sections)[number][0];
-export type Mode =
-  | "Details"
-  | "New folder"
-  | "Rename"
-  | "Move"
-  | "Share"
-  | "Delete forever"
-  | "Move to bin";
-export type Dialog = { mode: Mode; items: Item[] };
-export default function Drive({ data }: { data: Workspace }) {
+];
+export default function Drive({ data }) {
   const { user, items, events, shares, inbox } = data;
   const [recovery, setRecovery] = useState(""),
     [filter, setFilter] = useState("");
-  const [section, setSection] = useState<Section>("My drive"),
-    [parent, setParent] = useState<string | null>(null);
+  const [section, setSection] = useState("My drive"),
+    [parent, setParent] = useState(null);
   const [search, setSearch] = useState(""),
     [sort, setSort] = useState("Modified"),
     [grid, setGrid] = useState(false);
   const [nav, setNav] = useState(false),
     [dark, setDark] = useState(localStorage.theme === "dark");
-  const [dialog, setDialog] = useState<Dialog | null>(null),
-    [selected, setSelected] = useState<string[]>([]);
+  const [dialog, setDialog] = useState(null),
+    [selected, setSelected] = useState([]);
   const [toast, setToast] = useState(""),
     [progress, setProgress] = useState(""),
     [drag, setDrag] = useState(false);
-  const file = useRef<HTMLInputElement>(null),
-    input = useRef<HTMLInputElement>(null);
+  const file = useRef(null),
+    input = useRef(null);
   const home = section === "My drive",
     bin = section === "Recycle bin",
     shared = section === "Shared with me";
@@ -89,12 +69,12 @@ export default function Drive({ data }: { data: Workspace }) {
     .slice(0, 2)
     .join("")
     .toUpperCase();
-  const childCounts = new Map<string, number>();
+  const childCounts = new Map();
   for (const i of items)
     if (i.parent && !i.trashed)
       childCounts.set(i.parent, (childCounts.get(i.parent) || 0) + 1);
   const group = items.filter((x) => x.folder && !x.trashed);
-  const crumbs: Item[] = [];
+  const crumbs = [];
   for (let key = parent; key;) {
     let folder = group.find((x) => x.id === key);
     if (!folder) break;
@@ -127,7 +107,7 @@ export default function Drive({ data }: { data: Workspace }) {
   const folders = visible.filter((i) => i.folder),
     files = visible.filter((i) => !i.folder),
     chosen = files.filter((i) => selected.includes(i.id));
-  function go(next: Section, folder: string | null = null) {
+  function go(next, folder = null) {
     setFilter("");
     setRecovery("");
     setSection(next);
@@ -143,7 +123,7 @@ export default function Drive({ data }: { data: Workspace }) {
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
-    function key(e: KeyboardEvent) {
+    function key(e) {
       if (e.key === "Escape") {
         setNav(false);
         setSelected([]);
@@ -156,10 +136,10 @@ export default function Drive({ data }: { data: Workspace }) {
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  function open(mode: Mode, ...items: Item[]) {
+  function open(mode, ...items) {
     setDialog({ mode, items });
   }
-  async function run(fn: () => Promise<unknown>, message: string) {
+  async function run(fn, message) {
     try {
       await fn();
       setToast(message);
@@ -171,11 +151,10 @@ export default function Drive({ data }: { data: Workspace }) {
       await refresh();
     }
   }
-  const act = (i: Item, action: string) =>
-    api.patch("/items/" + i.id, { action });
-  async function upload(list: File[]) {
+  const act = (i, action) => api.patch("/items/" + i.id, { action });
+  async function upload(list) {
     if (!list.length || progress || !home) return;
-    const errors: string[] = [];
+    const errors = [];
     for (const [n, f] of list.entries()) {
       const label = n + 1 + "/" + list.length + " · " + f.name + " · ";
       const form = new FormData();
@@ -200,7 +179,7 @@ export default function Drive({ data }: { data: Workspace }) {
     );
     await refresh();
   }
-  function actions(i: Item) {
+  function actions(i) {
     return (
       <div className="actions">
         {!shared && !bin && (
@@ -281,7 +260,7 @@ export default function Drive({ data }: { data: Workspace }) {
           </div>
         ))}
         <div className="storage">
-          <div className="flex items-center gap-2">
+          <div className="storage-title">
             <HardDrive />
             Storage
           </div>
@@ -358,10 +337,10 @@ export default function Drive({ data }: { data: Workspace }) {
                 {query ? "Search results" : crumbs.at(-1)?.name || section}
               </h1>
               {parent ? (
-                <div className="flex items-center flex-wrap gap-1">
+                <div className="breadcrumbs">
                   <button onClick={() => go("My drive")}>My drive</button>
                   {crumbs.map((c) => (
-                    <span className="flex items-center" key={c.id}>
+                    <span className="breadcrumb" key={c.id}>
                       <ChevronRight size={14} />
                       <button onClick={() => go("My drive", c.id)}>
                         {c.name}
@@ -388,7 +367,7 @@ export default function Drive({ data }: { data: Workspace }) {
               )}
             </div>
             {home && (
-              <div className="flex gap-3">
+              <div className="drive-buttons">
                 <button className="outline" onClick={() => open("New folder")}>
                   <FolderPlus />
                   New folder
@@ -431,7 +410,7 @@ export default function Drive({ data }: { data: Workspace }) {
                           }
                         >
                           <div className="folder-icon" />
-                          <b className="truncate">{i.name}</b>
+                          <b className="item-name">{i.name}</b>
                           <p>
                             {childCounts.get(i.id) === 1
                               ? "1 item"
@@ -452,7 +431,7 @@ export default function Drive({ data }: { data: Workspace }) {
               )}
               <div className="toolbar">
                 {chosen.length ? (
-                  <div className="flex flex-wrap gap-2 items-center">
+                  <div className="selection-actions">
                     <button
                       aria-label="Clear selection"
                       onClick={() => setSelected([])}
@@ -595,7 +574,7 @@ export default function Drive({ data }: { data: Workspace }) {
                           title={i.name}
                         >
                           <Badge item={i} />
-                          <b className="truncate">{i.name}</b>
+                          <b className="item-name">{i.name}</b>
                           {i.duplicate && (
                             <small title="An identical copy exists in this drive">
                               Copy
@@ -606,7 +585,7 @@ export default function Drive({ data }: { data: Workspace }) {
                           )}
                         </button>
                       </div>
-                      <span className="when truncate">
+                      <span className="when">
                         {i.sender || date(i.trashed || i.modified)}
                       </span>
                       <span>{bytes(i.bytes)}</span>
@@ -733,7 +712,7 @@ export default function Drive({ data }: { data: Workspace }) {
                 className="outline"
                 type="button"
                 onClick={async (e) => {
-                  const form = e.currentTarget.form!;
+                  const form = e.currentTarget.form;
                   try {
                     const result = await api.post("/recovery-code", {
                       current: new FormData(form).get("current"),

@@ -2,11 +2,10 @@ import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { ArrowRight, Cloud, Play, FileText, Image, Music2 } from "lucide-react";
-import { api, client, problem, refresh, type Workspace } from "./client";
+import { api, client, problem, refresh } from "./client";
 import Drive from "./Drive";
 import "@fontsource-variable/inter";
 import "./style.css";
-
 import { Brand } from "./Brand";
 function Auth() {
   const [recover, setRecover] = useState(false),
@@ -18,7 +17,7 @@ function Auth() {
     queryKey: ["config"],
     queryFn: async () => (await api.get("/config")).data,
   });
-  async function submit(form?: FormData) {
+  async function submit(form) {
     setPending(true);
     setError("");
     try {
@@ -142,7 +141,7 @@ function Auth() {
               />
             </label>
             {!recover && !signup && (
-              <label className="flex items-center gap-2">
+              <label className="remember-account">
                 <input type="checkbox" name="remember" />
                 Remember me for 7 days
               </label>
@@ -169,7 +168,7 @@ function Auth() {
             </button>
           )}
           {!signup && (
-            <p className="text-center">
+            <p className="auth-option">
               <button
                 className="link"
                 onClick={() => {
@@ -183,7 +182,7 @@ function Auth() {
             </p>
           )}
           {!recover && (
-            <p className="text-center">
+            <p className="auth-option">
               {signup ? "Already registered?" : "New to Mini Drive?"}{" "}
               <button
                 className="link"
@@ -205,7 +204,7 @@ function App() {
   const ws = useQuery({
     queryKey: ["workspace"],
     queryFn: async () => {
-      const r = await api.get<Workspace>("/workspace", {
+      const r = await api.get("/workspace", {
         validateStatus: (s) => s === 200 || s === 401,
       });
       return r.status === 401 ? null : r.data;
@@ -230,7 +229,7 @@ function App() {
     );
   return ws.data ? <Drive key={ws.data.user.id} data={ws.data} /> : <Auth />;
 }
-createRoot(document.getElementById("root")!).render(
+createRoot(document.getElementById("root")).render(
   <QueryClientProvider client={client}>
     <App />
   </QueryClientProvider>,
