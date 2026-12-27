@@ -1,4 +1,4 @@
-import { database, storage } from "./services.js";
+import { database, storage, hostedConnection } from "./services.js";
 import { createApp } from "./app.js";
 import { mkdir } from "node:fs/promises";
 const env = process.env,
@@ -13,13 +13,7 @@ if (hosted) {
     throw Error("Hosted mode requires PostgreSQL and private storage");
   if (!env.SUPABASE_URL.startsWith("https://"))
     throw Error("Storage requires HTTPS");
-  if (!URL.canParse(env.DATABASE_URL))
-    throw Error("Invalid database connection string");
-  const connection = new URL(env.DATABASE_URL);
-  if (!["postgresql:", "postgres:"].includes(connection.protocol))
-    throw Error("Expected a PostgreSQL connection string");
-  connection.searchParams.set("sslmode", "verify-full");
-  env.DATABASE_URL = connection.href;
+  env.DATABASE_URL = hostedConnection(env.DATABASE_URL);
 } else await mkdir(".data", { recursive: true });
 const blobs = await storage(env, ".data/uploads");
 const db = await database(env.DATABASE_URL, ".data/postgres");

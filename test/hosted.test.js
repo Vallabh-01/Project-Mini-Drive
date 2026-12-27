@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { storage } from "../Backend/services.js";
+import pg from "pg";
+import { storage, hostedConnection } from "../Backend/services.js";
 import { fileLimit } from "../limits.js";
 import { spawnSync } from "node:child_process";
 
@@ -69,4 +70,19 @@ test("missing production credentials cannot fall back to local files", () => {
   });
   assert.equal(child.status, 1);
   assert.match(child.stderr, /Hosted mode requires/);
+});
+
+test("Supabase connections verify the hostname and trust the database CA only for Supabase", () => {
+  const connectionString = hostedConnection(
+    "postgresql://example.pooler.supabase.com/postgres?sslmode=disable",
+  );
+  const { ssl } = new pg.Client({ connectionString });
+  assert.match(ssl.ca, /BEGIN CERTIFICATE/);
+  assert.notEqual(ssl.rejectUnauthorized, false);
+  assert.equal(
+    new URL(connectionString).searchParams.get("sslmode"),
+    "verify-full",
+  );
+  const other = hostedConnection("postgresql://db.example.org/postgres");
+  assert.equal(new URL(other).searchParams.has("sslrootcert"), false);
 });

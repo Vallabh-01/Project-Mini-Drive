@@ -4,7 +4,7 @@ An academic file manager built with React, JavaScript, plain CSS, Express and Po
 
 ![Mini Drive workspace with folders, file actions and the storage meter](docs/workspace.png)
 
-[Dark mode](docs/dark.png) · [Two-minute walkthrough](#a-two-minute-walkthrough) · [Deploy on Render](#deploy-on-render)
+[Open Mini Drive](https://mini-drive-vallabh-rkei.onrender.com) · [Dark mode](docs/dark.png) · [Two-minute walkthrough](#a-two-minute-walkthrough) · [Deploy on Render](#deploy-on-render)
 
 ## Run on Windows, macOS or Linux
 
@@ -68,6 +68,8 @@ flowchart LR
 | `SUPABASE_SECRET_KEY` | Project Settings → API Keys → Secret key. Use a server-side key beginning with `sb_secret_`. |
 
 The service checks for a private bucket named `minidrive`, creates it if missing and refuses a public bucket. Hosted startup checks the existing tables. Run migrations separately as the schema owner. The local demo still initializes its own schema. Keep the schema out of the exposed Data API schemas. The service can also read an existing legacy `SUPABASE_SERVICE_ROLE_KEY`.
+
+The database client uses `verify-full` and [Supabase’s public database CA](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt) for Supabase pooler and database hosts. Refresh `Backend/supabase-root-2021.crt` from Database Settings when Supabase rotates the certificate or before April 2031. This is a public trust certificate. No private key is stored in this repository.
 
 ### Verify the deployment
 

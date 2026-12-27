@@ -1,9 +1,28 @@
 import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import { fileLimit } from "../limits.js";
 import { StorageClient } from "@supabase/storage-js";
+
+export function hostedConnection(value) {
+  if (!URL.canParse(value)) throw Error("Invalid database connection string");
+  const connection = new URL(value);
+  if (!["postgresql:", "postgres:"].includes(connection.protocol))
+    throw Error("Expected a PostgreSQL connection string");
+  connection.searchParams.set("sslmode", "verify-full");
+  if (
+    connection.hostname.endsWith(".pooler.supabase.com") ||
+    /^db\.[a-z0-9]+\.supabase\.co$/.test(connection.hostname)
+  ) {
+    connection.searchParams.set(
+      "sslrootcert",
+      fileURLToPath(new URL("./supabase-root-2021.crt", import.meta.url)),
+    );
+  }
+  return connection.href;
+}
 
 export async function database(url, dir) {
   const db = url
