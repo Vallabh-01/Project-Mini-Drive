@@ -1,11 +1,15 @@
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { ArrowRight, Cloud, Play, FileText, Image, Music2 } from "lucide-react";
+import { ArrowRight, Play } from "lucide-react";
 import { api, client, problem, refresh } from "./client";
 import Drive from "./Drive";
 import "@fontsource-variable/inter";
+import "@fontsource-variable/newsreader";
+import "@fontsource-variable/newsreader/wght-italic.css";
 import "./style.css";
+import FolderArt from "./FolderArt";
+import { ThemeButton } from "./ThemeButton";
 import { Brand } from "./Brand";
 function Auth() {
   const [recover, setRecover] = useState(false),
@@ -55,28 +59,14 @@ function Auth() {
             <em>One quiet space.</em>
           </h1>
           <p>
-            Keep your projects organized, share a file for a day or a month, and
-            recover anything you move to the bin.
+            Organize your projects, share files with a time limit and bring back
+            anything you move to the bin.
           </p>
         </div>
-        <div className="art" aria-hidden>
-          <div className="orbit" />
-          <div className="orbit two" />
-          <div className="paper one">
-            <FileText />
-          </div>
-          <div className="paper mid">
-            <Image />
-          </div>
-          <div className="paper end">
-            <Music2 />
-          </div>
-          <div className="pocket">
-            <Cloud size={62} />
-          </div>
-        </div>
+        <FolderArt />
       </section>
       <section className="signin">
+        <ThemeButton />
         <div>
           <Brand />
           <h2>

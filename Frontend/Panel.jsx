@@ -335,7 +335,12 @@ export default function Panel({
               </label>
             )}
             {error && <p role="alert">{error}</p>}
-            <button disabled={busy} className="primary">
+            <button
+              disabled={busy}
+              className={
+                mode === "Delete forever" ? "primary destructive" : "primary"
+              }
+            >
               {mode === "New folder"
                 ? "Create folder"
                 : mode === "Share"

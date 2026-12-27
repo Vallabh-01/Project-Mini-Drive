@@ -10,8 +10,6 @@ import {
   Menu,
   X,
   Search,
-  Moon,
-  Sun,
   Upload,
   FolderPlus,
   ChevronRight,
@@ -27,6 +25,7 @@ import {
   CloudUpload,
 } from "lucide-react";
 import { api, bytes, client, date, download, problem, refresh } from "./client";
+import { ThemeButton } from "./ThemeButton";
 import { Brand } from "./Brand";
 import Panel from "./Panel";
 import { Badge } from "./Badge";
@@ -39,6 +38,12 @@ const sections = [
   ["Activity", Activity],
   ["Settings", Settings2],
 ];
+// Keep a folder's colour consistent across search, sort and starred views.
+function folderColor(name) {
+  let hash = 0;
+  for (const char of name) hash = (9 * hash + char.codePointAt(0)) >>> 0;
+  return "color" + (hash % 5);
+}
 export default function Drive({ data }) {
   const { user, items, events, shares, inbox } = data;
   const [recovery, setRecovery] = useState(""),
@@ -48,8 +53,7 @@ export default function Drive({ data }) {
   const [search, setSearch] = useState(""),
     [sort, setSort] = useState("Modified"),
     [grid, setGrid] = useState(false);
-  const [nav, setNav] = useState(false),
-    [dark, setDark] = useState(localStorage.theme === "dark");
+  const [nav, setNav] = useState(false);
   const [dialog, setDialog] = useState(null),
     [selected, setSelected] = useState([]);
   const [toast, setToast] = useState(""),
@@ -231,7 +235,7 @@ export default function Drive({ data }) {
     }
   };
   return (
-    <div className={"workspace " + (dark ? "dark" : "")}>
+    <div className="workspace">
       {nav && (
         <button
           aria-label="Close menu"
@@ -246,6 +250,7 @@ export default function Drive({ data }) {
           <div key={title}>
             {n === 5 && <div className="eyebrow second">Manage</div>}
             <button
+              aria-current={section === title ? "page" : undefined}
               className={"nav " + (section === title ? "active" : "")}
               onClick={() => go(title)}
             >
@@ -264,7 +269,7 @@ export default function Drive({ data }) {
             <HardDrive />
             Storage
           </div>
-          <progress value={quota} max="100" />
+          <progress aria-label="Storage used" value={quota} max="100" />
           <p>
             {bytes(used)} of {bytes(user.quota)} used
           </p>
@@ -311,16 +316,7 @@ export default function Drive({ data }) {
               <kbd>Ctrl K</kbd>
             </div>
           )}
-          <button
-            className="theme"
-            aria-label="Toggle theme"
-            onClick={() => {
-              localStorage.theme = dark ? "light" : "dark";
-              setDark(!dark);
-            }}
-          >
-            {dark ? <Sun /> : <Moon />}
-          </button>
+          <ThemeButton />
           <button
             aria-label="Account settings"
             className="profile"
@@ -401,15 +397,18 @@ export default function Drive({ data }) {
                     Folders <small>{folders.length}</small>
                   </h2>
                   <div className="folders">
-                    {folders.map((i, n) => (
-                      <div className={"folder color" + (n % 4)} key={i.id}>
+                    {folders.map((i) => (
+                      <div
+                        className={"folder " + folderColor(i.name)}
+                        key={i.id}
+                      >
                         <button
                           className="folder-main"
                           onClick={() =>
                             bin ? open("Details", i) : go("My drive", i.id)
                           }
                         >
-                          <div className="folder-icon" />
+                          <div className="folder-icon" aria-hidden="true" />
                           <b className="item-name">{i.name}</b>
                           <p>
                             {childCounts.get(i.id) === 1
@@ -493,6 +492,7 @@ export default function Drive({ data }) {
                   <div>
                     <button
                       aria-label="List view"
+                      aria-pressed={!grid}
                       className={!grid ? "active" : ""}
                       onClick={() => setGrid(false)}
                     >
@@ -500,6 +500,7 @@ export default function Drive({ data }) {
                     </button>
                     <button
                       aria-label="Grid view"
+                      aria-pressed={grid}
                       className={grid ? "active" : ""}
                       onClick={() => setGrid(true)}
                     >
@@ -544,7 +545,7 @@ export default function Drive({ data }) {
                             : "Last modified"}
                       </span>
                       <span>Size</span>
-                      <span />
+                      <span className="actions-label">Actions</span>
                     </div>
                   )}
                   {files.map((i) => (
