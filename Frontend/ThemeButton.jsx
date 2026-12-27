@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Moon, Sun } from "lucide-react";
+import { Moon, Contrast } from "lucide-react";
 
 export function ThemeButton() {
   const [dark, setDark] = useState(
@@ -24,7 +24,7 @@ export function ThemeButton() {
       title={dark ? "Switch to light mode" : "Switch to dark mode"}
       onClick={toggle}
     >
-      {dark ? <Sun /> : <Moon />}
+      {dark ? <Contrast /> : <Moon />}
     </button>
   );
 }

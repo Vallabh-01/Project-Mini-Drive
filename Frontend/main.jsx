@@ -5,8 +5,6 @@ import { ArrowRight, Play } from "lucide-react";
 import { api, client, problem, refresh } from "./client";
 import Drive from "./Drive";
 import "@fontsource-variable/inter";
-import "@fontsource-variable/newsreader";
-import "@fontsource-variable/newsreader/wght-italic.css";
 import "./style.css";
 import FolderArt from "./FolderArt";
 import { ThemeButton } from "./ThemeButton";
