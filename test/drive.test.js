@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import request from "supertest";
@@ -34,9 +34,27 @@ const add = async (name) =>
 const create = async (name, parent) =>
   (await a.post("/api/items").set(header).send({ name, parent }).expect(201))
     .body.id;
+// Test setup and maintenance run as the migration owner. API calls always
+// use the same restricted login and row policies as the hosted service.
+async function fixture(sql, params) {
+  await db.query("RESET ROLE");
+  try {
+    return await db.query(sql, params);
+  } finally {
+    await db.query("SET ROLE minidrive_app");
+  }
+}
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), "drive-"));
   db = await database();
+  await db.query("CREATE ROLE minidrive_app LOGIN");
+  const permissions = await readFile(
+    new URL("../Backend/runtime.sql", import.meta.url),
+    "utf8",
+  );
+  for (const statement of permissions.split(";").filter((s) => s.trim()))
+    await db.query(statement);
+  await db.query("SET ROLE minidrive_app");
   app = createApp(db, await storage({}, dir), { demo: true });
   a = request.agent(app);
   b = request.agent(app);
@@ -114,7 +132,7 @@ test("share by account and link, revoke and expire", async () => {
   await share("other@example.com");
   assert.equal((await state(b)).inbox.length, 1);
   await b.get(url + "/download").expect(200);
-  await db.query("UPDATE drive.shares SET expires=now()");
+  await fixture("UPDATE drive.shares SET expires=now()");
   await b.get(url + "/download").expect(404);
   await share("other@example.com");
   await update(key, "trash").expect(204);
@@ -127,7 +145,7 @@ test("upload type and quota limits", async () => {
     .set(header)
     .attach("file", Buffer.from("123"), "file.exe")
     .expect(400);
-  await db.query("UPDATE drive.accounts SET quota=6 WHERE email=$1", [
+  await fixture("UPDATE drive.accounts SET quota=6 WHERE email=$1", [
     account.email,
   ]);
   await a
@@ -208,7 +226,7 @@ test("academic quotas include the bin and accept exactly 5 MiB", async () => {
   const { items } = await state(b);
   assert.equal(items.find((i) => i.id === id).bytes, fileLimit);
   const used = items.reduce((n, i) => n + i.bytes, 0);
-  await db.query("UPDATE drive.accounts SET quota=$1 WHERE id=$2", [
+  await fixture("UPDATE drive.accounts SET quota=$1 WHERE id=$2", [
     used,
     account.id,
   ]);
@@ -219,7 +237,7 @@ test("academic quotas include the bin and accept exactly 5 MiB", async () => {
     .set(header)
     .expect(204);
   await push(1).expect(201);
-  await db.query("UPDATE drive.accounts SET quota=DEFAULT WHERE id=$1", [
+  await fixture("UPDATE drive.accounts SET quota=DEFAULT WHERE id=$1", [
     account.id,
   ]);
 });
@@ -228,9 +246,7 @@ test("the final byte is allocated once across simultaneous owners", async () => 
   const { projectLimit } = await import("../limits.js");
   assert.equal(projectLimit, 800 * 1024 ** 2);
   const owner = (await state()).user.id;
-  await db.query("UPDATE drive.accounts SET quota=DEFAULT WHERE id=$1", [
-    owner,
-  ]);
+  await fixture("UPDATE drive.accounts SET quota=DEFAULT WHERE id=$1", [owner]);
   // Simulate other stored bytes without generating an 800 MiB fixture.
   const { randomUUID } = await import("node:crypto");
   const marker = randomUUID();
@@ -304,4 +320,17 @@ test("hosted mode has a health check, secure sessions and no local demo", async 
     .send(account)
     .expect(204)
     .expect("set-cookie", /HttpOnly; Secure; SameSite=Lax/);
+});
+
+test("runtime login can use the app without schema ownership or quota overrides", async () => {
+  const [row] = await db.query(`SELECT current_user AS role,
+    has_schema_privilege('drive','CREATE') AS ddl,
+    has_column_privilege('drive.accounts','quota','UPDATE') AS change_quota,
+    has_table_privilege('drive.events','DELETE') AS erase_history`);
+  assert.deepEqual(row, {
+    role: "minidrive_app",
+    ddl: false,
+    change_quota: false,
+    erase_history: false,
+  });
 });

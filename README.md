@@ -57,16 +57,17 @@ flowchart LR
 ```
 
 1. Create a dedicated [Supabase Free project](https://supabase.com/dashboard/new) in Singapore if available. Save the database password securely. Confirm the organization is on the Free plan.
-2. In Render, create a Blueprint from this repository and select the branch containing `render.yaml`. Confirm the single web service uses the Free plan. No Render disk or Render database is needed.
-3. Supply these three values directly in Render when prompted. Keep them out of Git, client code, screenshots and chat.
+2. Create a login-only role named `minidrive_app` under Database → Roles. Keep its generated password private. In SQL Editor, run [schema.sql](Backend/schema.sql) as the project owner and then run [runtime.sql](Backend/runtime.sql) once. Only the backend role receives access to the six application tables.
+3. In Render, create a Blueprint from this repository and select the branch containing `render.yaml`. Confirm the single web service uses the Free plan. No Render disk or Render database is needed.
+4. Supply these three values directly in Render when prompted. Keep them out of Git, client code, screenshots and chat.
 
 | Render variable | Source in Supabase |
 | --- | --- |
-| `DATABASE_URL` | Connect → Session pooler → URI, port 5432. Replace the password placeholder with the URL-encoded database password. The server verifies the TLS certificate. |
+| `DATABASE_URL` | Connect → Session pooler → URI, port 5432. Use the username `minidrive_app.PROJECT_REF` with your actual project reference and the URL-encoded role password. The server verifies the TLS certificate. |
 | `SUPABASE_URL` | The project's HTTPS URL, without an API path. |
 | `SUPABASE_SECRET_KEY` | Project Settings → API Keys → Secret key. Use a server-side key beginning with `sb_secret_`. |
 
-The service checks for a private bucket named `minidrive`, creates it if missing and refuses a public bucket. It initializes the `drive` schema on startup. Use a dedicated database role with permission to create and own that schema. Keep the schema out of the exposed Data API schemas. The service can also read an existing legacy `SUPABASE_SERVICE_ROLE_KEY`.
+The service checks for a private bucket named `minidrive`, creates it if missing and refuses a public bucket. Hosted startup checks the existing tables. Run migrations separately as the schema owner. The local demo still initializes its own schema. Keep the schema out of the exposed Data API schemas. The service can also read an existing legacy `SUPABASE_SERVICE_ROLE_KEY`.
 
 ### Verify the deployment
 

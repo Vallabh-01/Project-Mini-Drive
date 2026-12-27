@@ -14,9 +14,16 @@ export async function database(url, dir) {
       })
     : new PGlite(dir);
   if (url) db.on("error", () => console.error("Idle database connection lost"));
-  const sql = await readFile(new URL("./schema.sql", import.meta.url), "utf8");
-  if (url) await db.query(sql);
-  else await db.exec(sql);
+  if (url) {
+    // Hosted schema changes run separately from the limited application login.
+    await db.query(`SELECT a.quota, i.checksum, s.expires, h.item, e.request_id, r.owner
+      FROM drive.accounts a, drive.items i, drive.sessions s,
+           drive.shares h, drive.events e, drive.recovery r LIMIT 0`);
+  } else {
+    await db.exec(
+      await readFile(new URL("./schema.sql", import.meta.url), "utf8"),
+    );
+  }
   // Expose one parameterized query interface for local Postgres and pooled Postgres.
   const bind =
     (client) =>
