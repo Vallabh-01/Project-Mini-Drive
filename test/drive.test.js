@@ -189,3 +189,119 @@ test("duplicate detection compares content within the owning account", async () 
   await createFile("copy.txt");
   assert.equal((await state(b)).items.filter((i) => i.duplicate).length, 2);
 });
+
+test("academic quotas include the bin and accept exactly 5 MiB", async () => {
+  const { accountLimit, fileLimit } = await import("../limits.js");
+  const account = (await state(b)).user;
+  assert.equal(account.quota, accountLimit);
+  assert.equal(accountLimit, 25 * 1024 ** 2);
+  assert.equal(fileLimit, 5 * 1024 ** 2);
+  const push = (size) =>
+    b
+      .post("/api/items")
+      .set(header)
+      .attach("file", Buffer.alloc(size), "report.txt");
+  await push(fileLimit + 1).expect(413);
+  const {
+    body: { id },
+  } = await push(fileLimit).expect(201);
+  const { items } = await state(b);
+  assert.equal(items.find((i) => i.id === id).bytes, fileLimit);
+  const used = items.reduce((n, i) => n + i.bytes, 0);
+  await db.query("UPDATE drive.accounts SET quota=$1 WHERE id=$2", [
+    used,
+    account.id,
+  ]);
+  await update(id, "trash", null, b).expect(204);
+  await push(1).expect(413);
+  await b
+    .delete("/api/items/" + id)
+    .set(header)
+    .expect(204);
+  await push(1).expect(201);
+  await db.query("UPDATE drive.accounts SET quota=DEFAULT WHERE id=$1", [
+    account.id,
+  ]);
+});
+
+test("the final byte is allocated once across simultaneous owners", async () => {
+  const { projectLimit } = await import("../limits.js");
+  assert.equal(projectLimit, 800 * 1024 ** 2);
+  const owner = (await state()).user.id;
+  await db.query("UPDATE drive.accounts SET quota=DEFAULT WHERE id=$1", [
+    owner,
+  ]);
+  // Simulate other stored bytes without generating an 800 MiB fixture.
+  const { randomUUID } = await import("node:crypto");
+  const marker = randomUUID();
+  await db.query(
+    "INSERT INTO drive.items(id,owner,name,bytes,trashed) SELECT $1,(SELECT id FROM drive.accounts WHERE id<>$2 AND id<>$3 LIMIT 1),'reserved', $4::int - 1 - SUM(bytes), now() FROM drive.items",
+    [marker, owner, (await state(b)).user.id, projectLimit],
+  );
+  try {
+    const results = await Promise.all(
+      [a, b].map((client) =>
+        client
+          .post("/api/items")
+          .set(header)
+          .attach("file", Buffer.from("x"), "final.txt"),
+      ),
+    );
+    assert.deepEqual(results.map((r) => r.status).sort(), [201, 413]);
+    assert.match(
+      results.find((r) => r.status === 413).body.message,
+      /Project storage/,
+    );
+    assert.equal(
+      Number(
+        (await db.query("SELECT SUM(bytes) AS total FROM drive.items"))[0]
+          .total,
+      ),
+      projectLimit,
+    );
+  } finally {
+    await db.query("DELETE FROM drive.items WHERE id=$1", [marker]);
+  }
+});
+
+test("registration throttles by address and creation by signed-in account", async () => {
+  const limited = createApp(db, await storage({}, dir));
+  const agent = request.agent(limited);
+  for (let i = 0; i < 5; i++)
+    await agent
+      .post("/api/auth/register")
+      .set(header)
+      .send({ email: "invalid" })
+      .expect(400);
+  await agent
+    .post("/api/auth/register")
+    .set(header)
+    .send(account)
+    .expect(429)
+    .expect("Retry-After", /^\d+$/);
+  await agent.post("/api/auth/login").set(header).send(account).expect(204);
+  for (let i = 0; i < 30; i++)
+    await agent.post("/api/items").set(header).send({ name: "" }).expect(400);
+  await agent
+    .post("/api/items")
+    .set(header)
+    .attach("file", Buffer.from("x"), "test.txt")
+    .expect(429)
+    .expect("Retry-After", /^\d+$/);
+  await agent.get("/api/workspace").expect(200);
+});
+
+test("hosted mode has a health check, secure sessions and no local demo", async () => {
+  const hosted = request(
+    createApp(db, await storage({}, dir), { hosted: true }),
+  );
+  await hosted.get("/healthz").expect(200);
+  await hosted.get("/api/config").expect(200, { demo: false });
+  await hosted.post("/api/auth/demo").set(header).expect(404);
+  await hosted
+    .post("/api/auth/login")
+    .set(header)
+    .send(account)
+    .expect(204)
+    .expect("set-cookie", /HttpOnly; Secure; SameSite=Lax/);
+});

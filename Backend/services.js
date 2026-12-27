@@ -2,10 +2,18 @@ import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
+import { fileLimit } from "../limits.js";
 import { StorageClient } from "@supabase/storage-js";
 
 export async function database(url, dir) {
-  const db = url ? new pg.Pool({ connectionString: url }) : new PGlite(dir);
+  const db = url
+    ? new pg.Pool({
+        connectionString: url,
+        max: 4,
+        connectionTimeoutMillis: 10000,
+      })
+    : new PGlite(dir);
+  if (url) db.on("error", () => console.error("Idle database connection lost"));
   const sql = await readFile(new URL("./schema.sql", import.meta.url), "utf8");
   if (url) await db.query(sql);
   else await db.exec(sql);
@@ -37,17 +45,31 @@ export async function database(url, dir) {
 export async function storage(env, dir) {
   const {
     SUPABASE_URL: url,
-    SUPABASE_SERVICE_ROLE_KEY: key,
+    SUPABASE_SECRET_KEY: key = env.SUPABASE_SERVICE_ROLE_KEY,
     SUPABASE_BUCKET: bucket,
   } = env;
   if (url || key || bucket) {
     if (!url || !key || !bucket)
       throw Error("Incomplete storage configuration");
-    const api = new StorageClient(url + "/storage/v1", {
+    const api = new StorageClient(url.replace(/\/$/, "") + "/storage/v1", {
       apikey: key,
-      Authorization: "Bearer " + key,
+      ...(key.startsWith("sb_secret_")
+        ? {}
+        : { Authorization: "Bearer " + key }),
     });
-    const info = await api.getBucket(bucket);
+    let info = await api.getBucket(bucket);
+    if (
+      info.error &&
+      (String(info.error.statusCode) === "404" ||
+        info.error.code === "NoSuchBucket" ||
+        info.error.message === "Bucket not found")
+    ) {
+      await api.createBucket(bucket, {
+        public: false,
+        fileSizeLimit: fileLimit,
+      });
+      info = await api.getBucket(bucket);
+    }
     if (info.error || info.data?.public !== false)
       throw Error("A private storage bucket is required");
     const remote = api.from(bucket);

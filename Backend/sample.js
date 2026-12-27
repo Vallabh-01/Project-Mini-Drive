@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 // Each local walkthrough has an isolated user and real downloadable sample files.
-export async function seed(q, blobs, owner, request) {
+export async function seed(q, blobs, owner, request, reserve) {
   const folders = ["Design studio", "Personal", "Projects", "Finance"];
   const parents = folders.map(() => randomUUID());
   for (const [index, name] of folders.entries()) {
@@ -34,7 +34,7 @@ export async function seed(q, blobs, owner, request) {
       "Weekend reading.txt",
       "A little time for reading, drawing and long walks.",
     ],
-    ["Brand palette.txt", "Primary #4359e8. Ink #192242. Background #f6f8fd."],
+    ["Brand palette.txt", "Primary #006c88. Ink #19364b. Background #f6fafc."],
     [
       "Reading list.md",
       "# Personal reading\n- API design\n- PostgreSQL fundamentals",
@@ -45,6 +45,9 @@ export async function seed(q, blobs, owner, request) {
     ],
     ["Savings.csv", "Month,Savings\nOctober,4000\nNovember,4500\n"],
   ];
+  await reserve(
+    fixtures.reduce((sum, [, text]) => sum + Buffer.byteLength(text), 0),
+  );
   for (const [index, [name, text]] of fixtures.entries()) {
     const file = randomUUID(),
       data = Buffer.from(text);
