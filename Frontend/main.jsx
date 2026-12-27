@@ -1,8 +1,9 @@
+import { accountLimit, fileLimit } from "../limits.js";
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { ArrowRight, Play } from "lucide-react";
-import { api, client, problem, refresh } from "./client";
+import { api, bytes, client, problem, refresh } from "./client";
 import Drive from "./Drive";
 import "@fontsource-variable/inter";
 import "./style.css";
@@ -78,7 +79,7 @@ function Auth() {
             {recover
               ? "Use the single-use code you saved in Settings."
               : signup
-                ? "Start with 500 MB of personal storage."
+                ? `You get ${bytes(accountLimit)} of storage. Upload up to ${bytes(fileLimit)} per file.`
                 : "Sign in to your Mini Drive workspace."}
           </p>
           <form
@@ -183,6 +184,9 @@ function Auth() {
               </button>
             </p>
           )}
+          <p className="academic-note">
+            Academic project · Please use non-sensitive files only.
+          </p>
         </div>
       </section>
     </main>

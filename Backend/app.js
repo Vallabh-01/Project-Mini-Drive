@@ -2,6 +2,8 @@ import express from "express";
 import multer from "multer";
 import bcrypt from "bcryptjs";
 import { randomUUID as uuid, randomBytes, createHash } from "node:crypto";
+import { accountLimit, fileLimit, projectLimit } from "../limits.js";
+import { rateLimit } from "./rate-limit.js";
 import { seed } from "./sample.js";
 
 const secret = () => randomBytes(32).toString("hex");
@@ -43,8 +45,34 @@ function id(value) {
   return value.toLowerCase();
 }
 const upload = multer({
-  limits: { files: 1, fileSize: 50 * 1024 * 1024, fields: 1, parts: 3 },
+  // Busboy emits "limit" on equality. Accept exactly 5 MiB.
+  limits: {
+    files: 1,
+    fileSize: fileLimit + 1,
+    fieldSize: 512,
+    fields: 1,
+    parts: 3,
+  },
 }).single("file");
+// Serialize admissions across owners. The SUM must run in a new statement
+// after the lock so it sees the previous uploader's commit at READ COMMITTED.
+async function checkSpace(tx, owner, quota, size) {
+  await tx("SELECT pg_advisory_xact_lock(730051)");
+  const [usage] = await tx(
+    "SELECT COALESCE(SUM(bytes) FILTER (WHERE owner=$1),0) AS personal, COALESCE(SUM(bytes),0) AS total FROM drive.items",
+    [owner],
+  );
+  check(
+    Number(usage.personal) + size <= quota,
+    "Storage limit reached. Empty the recycle bin to free space.",
+    413,
+  );
+  check(
+    Number(usage.total) + size <= projectLimit,
+    "Project storage is full. Please contact the project owner.",
+    413,
+  );
+}
 async function parentExists(q, owner, parent, moving) {
   const seen = new Set([moving]);
   while (parent) {
@@ -70,6 +98,8 @@ export function createApp(db, blobs, { hosted = false, demo = false } = {}) {
     api = express.Router(),
     q = db.query;
   app.disable("x-powered-by");
+  if (hosted && process.env.RENDER === "true") app.set("trust proxy", 1);
+  app.get("/healthz", (req, res) => res.sendStatus(200));
   app.use("/api", api);
   api.use((req, res, next) => {
     req.key = uuid();
@@ -85,7 +115,8 @@ export function createApp(db, blobs, { hosted = false, demo = false } = {}) {
   });
   api.use(express.json({ limit: "16kb" }));
   api.get("/config", (req, res) => res.json({ demo }));
-  api.get("/link/:token", async (req, res) => {
+  const downloads = rateLimit(60, 60000);
+  api.get("/link/:token", downloads, async (req, res) => {
     const [file] = await q(
       "SELECT " +
         fileFields +
@@ -94,6 +125,9 @@ export function createApp(db, blobs, { hosted = false, demo = false } = {}) {
     );
     await sendFile(res, blobs, file);
   });
+  api.post("/auth/register", rateLimit(5, 15 * 60000));
+  api.post("/auth/demo", rateLimit(5, 60000));
+  api.post("/auth/:action", rateLimit(30, 60000));
   const attempts = new Map();
   api.post("/auth/:action", async (req, res) => {
     const action = req.params.action,
@@ -167,7 +201,11 @@ export function createApp(db, blobs, { hosted = false, demo = false } = {}) {
             hash,
           ],
         );
-        if (isDemo) await seed(tx, blobs, owner, req.key);
+        if (isDemo) {
+          await seed(tx, blobs, owner, req.key, (size) =>
+            checkSpace(tx, owner, accountLimit, size),
+          );
+        }
       });
     }
     const token = secret(),
@@ -282,7 +320,7 @@ export function createApp(db, blobs, { hosted = false, demo = false } = {}) {
     );
     res.json({ user: req.user, items, events, shares, inbox });
   });
-  api.get("/items/:id/download", async (req, res) => {
+  api.get("/items/:id/download", downloads, async (req, res) => {
     const [item] = await q(
       "SELECT " +
         fileFields +
@@ -310,58 +348,56 @@ export function createApp(db, blobs, { hosted = false, demo = false } = {}) {
       }
       return fn(tx, owner, item, account.quota);
     });
-  api.post("/items", upload, async (req, res) => {
-    const file = req.file,
-      parent = req.body?.parent || null,
-      item = uuid();
-    const name = clean(
-      file
-        ? Buffer.from(file.originalname, "latin1").toString("utf8")
-        : req.body?.name,
-    );
-    if (file)
-      check(
-        !/\.(exe|bat|cmd|sh|php|js|msi|scr|ps1|vbs|html?|svg)$/i.test(name),
-        "This file type is not supported",
+  api.post(
+    "/items",
+    rateLimit(30, 60000, (req) => req.user.id),
+    upload,
+    async (req, res) => {
+      const file = req.file,
+        parent = req.body?.parent || null,
+        item = uuid();
+      const name = clean(
+        file
+          ? Buffer.from(file.originalname, "latin1").toString("utf8")
+          : req.body?.name,
       );
-    let saved = false;
-    try {
-      await edit(req, async (tx, owner, _, quota) => {
-        await parentExists(tx, owner, parent);
-        if (file) {
-          const [usage] = await tx(
-            "SELECT COALESCE(SUM(bytes),0) AS used FROM drive.items WHERE owner=$1",
-            [owner],
-          );
-          check(
-            Number(usage.used) + file.size <= quota,
-            "Storage limit reached. Empty the bin or delete files.",
-            413,
-          );
-          await blobs.put(item, file.buffer);
-          saved = true;
-        }
-        await tx(
-          "INSERT INTO drive.items(id,owner,parent,name,folder,bytes,mime,checksum) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-          [
-            item,
-            owner,
-            parent,
-            name,
-            !file,
-            file?.size || 0,
-            file?.mimetype || null,
-            file ? digest(file.buffer) : null,
-          ],
+      if (file)
+        check(
+          !/\.(exe|bat|cmd|sh|php|js|msi|scr|ps1|vbs|html?|svg)$/i.test(name),
+          "This file type is not supported",
         );
-        await req.log(tx, file ? "Uploaded" : "Created folder", name);
-      });
-    } catch (err) {
-      if (saved) await blobs.remove(item);
-      throw err;
-    }
-    res.status(201).json({ id: item });
-  });
+      let saved = false;
+      try {
+        await edit(req, async (tx, owner, _, quota) => {
+          await parentExists(tx, owner, parent);
+          if (file) {
+            check(file.size <= fileLimit, "Maximum file size is 5 MB", 413);
+            await checkSpace(tx, owner, quota, file.size);
+            await blobs.put(item, file.buffer);
+            saved = true;
+          }
+          await tx(
+            "INSERT INTO drive.items(id,owner,parent,name,folder,bytes,mime,checksum) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+            [
+              item,
+              owner,
+              parent,
+              name,
+              !file,
+              file?.size || 0,
+              file?.mimetype || null,
+              file ? digest(file.buffer) : null,
+            ],
+          );
+          await req.log(tx, file ? "Uploaded" : "Created folder", name);
+        });
+      } catch (err) {
+        if (saved) await blobs.remove(item);
+        throw err;
+      }
+      res.status(201).json({ id: item });
+    },
+  );
   api.patch("/items/:id", async (req, res) => {
     const { action, value } = req.body;
     await edit(req, async (tx, owner, item) => {
@@ -494,7 +530,7 @@ export function createApp(db, blobs, { hosted = false, demo = false } = {}) {
       : code === 409
         ? "Email already registered"
         : code === 413
-          ? "Upload one file up to 50 MB"
+          ? "Upload one file up to 5 MB"
           : code === 400
             ? "Check your input"
             : "Something went wrong. Reference " + req.key;

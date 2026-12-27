@@ -2,9 +2,12 @@
 CREATE SCHEMA IF NOT EXISTS drive;
 CREATE TABLE IF NOT EXISTS drive.accounts (
  id uuid PRIMARY KEY, email text UNIQUE NOT NULL, name text NOT NULL,
- password_hash text NOT NULL, quota integer NOT NULL DEFAULT 524288000 CHECK(quota>0),
+ password_hash text NOT NULL, quota integer NOT NULL DEFAULT 26214400 CHECK(quota>0),
  created_at timestamptz NOT NULL DEFAULT now()
 );
+-- Existing files remain readable even when an account is above the new limit.
+ALTER TABLE drive.accounts ALTER COLUMN quota SET DEFAULT 26214400;
+UPDATE drive.accounts SET quota=26214400 WHERE quota>26214400;
 CREATE TABLE IF NOT EXISTS drive.sessions (
  digest text PRIMARY KEY, owner uuid NOT NULL REFERENCES drive.accounts ON DELETE CASCADE,
  expires timestamptz NOT NULL

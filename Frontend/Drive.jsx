@@ -1,3 +1,4 @@
+import { fileLimit } from "../limits.js";
 import { useState, useRef, useEffect } from "react";
 import {
   FolderClosed,
@@ -166,7 +167,8 @@ export default function Drive({ data }) {
       if (parent) form.append("parent", parent);
       setProgress(label + "0%");
       try {
-        if (f.size > 52428800) throw Error("Maximum file size is 50 MB");
+        if (f.size > fileLimit)
+          throw Error(`Maximum file size is ${bytes(fileLimit)}`);
         await api.post("/items", form, {
           onUploadProgress: (p) =>
             setProgress(label + Math.round((p.progress || 0) * 100) + "%"),
@@ -347,7 +349,7 @@ export default function Drive({ data }) {
               ) : (
                 <p>
                   {home
-                    ? "Your files and folders, all in one place."
+                    ? `Academic project · ${bytes(fileLimit)} per file · Use non-sensitive files only.`
                     : bin
                       ? "Items here still use storage. Deleted shares stay revoked."
                       : shared

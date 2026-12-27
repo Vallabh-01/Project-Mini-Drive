@@ -338,6 +338,12 @@ small {
 .signin p {
   font-size: 14px;
 }
+.signin .academic-note {
+  text-align: center;
+  font-size: 12px;
+  margin-top: 24px;
+  color: var(--muted);
+}
 form {
   display: grid;
   gap: 18px;

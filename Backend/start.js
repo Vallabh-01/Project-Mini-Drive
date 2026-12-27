@@ -1,11 +1,20 @@
-import { database, storage } from "./services.js";
+import { database, storage, hostedConnection } from "./services.js";
 import { createApp } from "./app.js";
 import { mkdir } from "node:fs/promises";
 const env = process.env,
   hosted = env.NODE_ENV === "production";
-if (hosted && (!env.DATABASE_URL || !env.SUPABASE_BUCKET))
-  throw Error("Hosted mode requires PostgreSQL and private storage");
-await mkdir(".data", { recursive: true });
+if (hosted) {
+  if (
+    !env.DATABASE_URL ||
+    !env.SUPABASE_BUCKET ||
+    !env.SUPABASE_URL ||
+    !(env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY)
+  )
+    throw Error("Hosted mode requires PostgreSQL and private storage");
+  if (!env.SUPABASE_URL.startsWith("https://"))
+    throw Error("Storage requires HTTPS");
+  env.DATABASE_URL = hostedConnection(env.DATABASE_URL);
+} else await mkdir(".data", { recursive: true });
 const blobs = await storage(env, ".data/uploads");
 const db = await database(env.DATABASE_URL, ".data/postgres");
 const app = createApp(db, blobs, {
